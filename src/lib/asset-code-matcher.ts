@@ -1,0 +1,294 @@
+"use client";
+
+export interface DetectionResult {
+  rawOcrText: string;
+  ocrCandidates: string[];
+  qrAssetId: string | null;
+  qrRawText: string | null;
+}
+
+export interface AssetMatchCandidate {
+  asset: any;
+  score: number;
+  reason: string;
+  matchedCode: string;
+}
+
+/**
+ * Normalize a dotted asset code by stripping leading zeros per segment
+ * e.g. "1.3.02.05.01.03.002.0001" -> "1.3.2.5.1.3.2.1"
+ */
+export function normalizeAssetCodeSegments(code: string): string {
+  return code
+    .trim()
+    .split(".")
+    .filter(Boolean)
+    .map((seg) => {
+      const n = parseInt(seg, 10);
+      return isNaN(n) ? seg.toLowerCase() : String(n);
+    })
+    .join(".");
+}
+
+/**
+ * Fix common OCR character confusions inside numeric/dotted code tokens.
+ */
+function sanitizeCodeToken(token: string): string {
+  return token
+    .replace(/[OoQq]/g, "0")
+    .replace(/[Il|!]/g, "1")
+    .replace(/[Zz]/g, "2")
+    .replace(/[Ss]/g, "5")
+    .replace(/[Bb]/g, "8")
+    .replace(/[,:;_/\\\s-]+/g, ".")
+    .replace(/\.{2,}/g, ".")
+    .replace(/^\.+|\.+$/g, "");
+}
+
+/**
+ * Extract candidate asset codes and register numbers from raw OCR text.
+ */
+export function extractCandidateCodes(rawText: string): string[] {
+  if (!rawText) return [];
+  const candidates = new Set<string>();
+
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  for (const line of lines) {
+    // Match sequences of digits/ambiguous chars separated by dots, hyphens, commas, or spaces
+    const dottedMatches = line.match(/[0-9OoIl|SsBbZz]{1,6}(?:[\s.,:/_-]+[0-9OoIl|SsBbZz]{1,6}){2,}/g);
+    if (dottedMatches) {
+      for (const m of dottedMatches) {
+        const cleaned = sanitizeCodeToken(m);
+        const segs = cleaned.split(".").filter((s) => /^\d+$/.test(s));
+        if (segs.length >= 3) {
+          candidates.add(segs.join("."));
+        }
+      }
+    }
+
+    // Also extract standalone 4+ digit numbers (e.g. nomor register)
+    const numMatches = line.match(/\b[0-9OoIl]{4,10}\b/g);
+    if (numMatches) {
+      for (const m of numMatches) {
+        const cleaned = sanitizeCodeToken(m).replace(/\./g, "");
+        if (/^\d{4,10}$/.test(cleaned)) {
+          candidates.add(cleaned);
+        }
+      }
+    }
+  }
+
+  // Sort longer (more specific) codes first
+  return Array.from(candidates).sort((a, b) => b.length - a.length);
+}
+
+/**
+ * Load a File into an HTMLImageElement and draw it onto a scaled canvas.
+ */
+async function fileToCanvas(file: File, maxDim = 1600): Promise<HTMLCanvasElement> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Gagal memuat gambar."));
+      image.src = objectUrl;
+    });
+
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas tidak didukung browser.");
+    ctx.drawImage(img, 0, 0, width, height);
+    return canvas;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/**
+ * Build a grayscale + high-contrast canvas copy for better OCR accuracy on stickers.
+ */
+function buildOcrCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = source.width;
+  canvas.height = source.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return source;
+
+  ctx.filter = "grayscale(100%) contrast(145%)";
+  ctx.drawImage(source, 0, 0);
+  ctx.filter = "none";
+  return canvas;
+}
+
+/**
+ * Read asset code text via OCR (priority 1) and QR code via jsQR (priority 2 fallback).
+ */
+export async function detectAssetCodeFromImage(
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<DetectionResult> {
+  const baseCanvas = await fileToCanvas(file, 1600);
+  const ocrCanvas = buildOcrCanvas(baseCanvas);
+
+  // 1. Priority 1: OCR text recognition for asset code
+  let rawOcrText = "";
+  let ocrCandidates: string[] = [];
+
+  try {
+    const Tesseract = await import("tesseract.js");
+    const result = await Tesseract.recognize(ocrCanvas, "eng", {
+      logger: (m: any) => {
+        if (m.status === "recognizing text" && typeof m.progress === "number" && onProgress) {
+          onProgress(Math.round(m.progress * 100));
+        }
+      },
+    });
+    rawOcrText = result?.data?.text || "";
+    ocrCandidates = extractCandidateCodes(rawOcrText);
+  } catch (err) {
+    console.warn("OCR recognition failed, continuing to QR fallback:", err);
+  }
+
+  // 2. Priority 2: QR code fallback
+  let qrAssetId: string | null = null;
+  let qrRawText: string | null = null;
+
+  try {
+    const ctx = baseCanvas.getContext("2d");
+    if (ctx) {
+      const imageData = ctx.getImageData(0, 0, baseCanvas.width, baseCanvas.height);
+      const jsQR = (await import("jsqr")).default;
+      const qrResult = jsQR(imageData.data, imageData.width, imageData.height, {
+        inversionAttempts: "attemptBoth",
+      });
+      if (qrResult?.data) {
+        qrRawText = qrResult.data.trim();
+        const scanMatch = qrRawText.match(/\/scan\/([a-zA-Z0-9-]+)/);
+        if (scanMatch) {
+          qrAssetId = scanMatch[1];
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("QR scan failed:", err);
+  }
+
+  return {
+    rawOcrText,
+    ocrCandidates,
+    qrAssetId,
+    qrRawText,
+  };
+}
+
+/**
+ * Match detected OCR codes (prioritized) and QR fallback against loaded assets.
+ */
+export function matchAssetsByDetection(
+  assets: any[],
+  detection: DetectionResult | null,
+  manualQuery?: string
+): AssetMatchCandidate[] {
+  const results = new Map<string, AssetMatchCandidate>();
+
+  const upsert = (asset: any, score: number, reason: string, matchedCode: string) => {
+    const existing = results.get(asset.id);
+    if (!existing || score > existing.score) {
+      results.set(asset.id, { asset, score, reason, matchedCode });
+    }
+  };
+
+  // Manual search/override mode
+  const trimmedManual = manualQuery?.trim() || "";
+  if (trimmedManual) {
+    const qLower = trimmedManual.toLowerCase();
+    const qNorm = normalizeAssetCodeSegments(trimmedManual);
+    const qDigits = trimmedManual.replace(/\D/g, "");
+
+    for (const asset of assets) {
+      const kode = String(asset.kodeLengkap || "");
+      const kodeNorm = normalizeAssetCodeSegments(kode);
+      const reg = String(asset.nomorRegister || "");
+      const regPadded = reg.padStart(4, "0");
+
+      if (kode.toLowerCase() === qLower || (qNorm && kodeNorm === qNorm)) {
+        upsert(asset, 100, "Cocok Persis Kode Aset", kode);
+      } else if (kode.toLowerCase().includes(qLower) || (qNorm && kodeNorm.includes(qNorm))) {
+        upsert(asset, 85, "Cocok Sebagian Kode Aset", kode);
+      } else if (qDigits && qDigits.length >= 3 && (reg === String(parseInt(qDigits, 10)) || regPadded === qDigits)) {
+        upsert(asset, 70, "Cocok Nomor Register", regPadded);
+      } else if (
+        String(asset.namaAset || "").toLowerCase().includes(qLower) ||
+        String(asset.merkType || "").toLowerCase().includes(qLower)
+      ) {
+        upsert(asset, 60, "Cocok Nama / Merk Aset", asset.namaAset);
+      }
+    }
+
+    return Array.from(results.values()).sort((a, b) => b.score - a.score).slice(0, 15);
+  }
+
+  if (!detection) return [];
+
+  // Priority 1: OCR Code Matching
+  for (const candidate of detection.ocrCandidates) {
+    const candNorm = normalizeAssetCodeSegments(candidate);
+    const isDotted = candidate.includes(".");
+
+    for (const asset of assets) {
+      const kode = String(asset.kodeLengkap || "");
+      const kodeNorm = normalizeAssetCodeSegments(kode);
+      const reg = String(asset.nomorRegister || "");
+      const regPadded = reg.padStart(4, "0");
+
+      if (isDotted) {
+        if (kode === candidate || kodeNorm === candNorm) {
+          upsert(asset, 100, "Cocok Persis Kode Aset (OCR)", candidate);
+        } else if (candNorm.length >= 6 && (kodeNorm.includes(candNorm) || candNorm.includes(kodeNorm))) {
+          upsert(asset, 82, "Cocok Sebagian Kode Aset (OCR)", candidate);
+        }
+      } else {
+        const candInt = String(parseInt(candidate, 10));
+        if (reg === candInt || regPadded === candidate) {
+          upsert(asset, 58, "Cocok Nomor Register (OCR)", candidate);
+        }
+      }
+    }
+  }
+
+  // Priority 2: QR Code Fallback
+  if (detection.qrAssetId) {
+    const qrAsset = assets.find((a) => a.id === detection.qrAssetId);
+    if (qrAsset) {
+      const hasHighOcrMatch = Array.from(results.values()).some((r) => r.score >= 80);
+      upsert(
+        qrAsset,
+        hasHighOcrMatch ? 75 : 95,
+        "Cocok via QR Code",
+        qrAsset.kodeLengkap
+      );
+    }
+  } else if (detection.qrRawText) {
+    const qrNorm = normalizeAssetCodeSegments(detection.qrRawText);
+    for (const asset of assets) {
+      const kode = String(asset.kodeLengkap || "");
+      if (kode === detection.qrRawText || (qrNorm && normalizeAssetCodeSegments(kode) === qrNorm)) {
+        const hasHighOcrMatch = Array.from(results.values()).some((r) => r.score >= 80);
+        upsert(asset, hasHighOcrMatch ? 75 : 92, "Cocok via QR Code", kode);
+      }
+    }
+  }
+
+  return Array.from(results.values()).sort((a, b) => b.score - a.score).slice(0, 10);
+}

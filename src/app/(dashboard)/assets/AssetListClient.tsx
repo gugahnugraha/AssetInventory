@@ -19,8 +19,10 @@ import {
   X,
   FileText,
   Copy,
-  RefreshCw
+  RefreshCw,
+  ScanSearch
 } from "lucide-react";
+import { AssetPhotoMatchModal } from "@/components/AssetPhotoMatchModal";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { 
   useReactTable, 
@@ -123,6 +125,7 @@ export function AssetListClient({ initialAssets, distributions, userRole, opdNam
   const [selectedBidang, setSelectedBidang] = React.useState<string>("ALL");
   const [selectedTahun, setSelectedTahun] = React.useState<string>("ALL");
   const [isImportOpen, setIsImportOpen] = React.useState(false);
+  const [isPhotoMatchOpen, setIsPhotoMatchOpen] = React.useState(false);
   const [selectedReconStatus, setSelectedReconStatus] = React.useState<string>("ALL");
   const [selectedKib, setSelectedKib] = React.useState<string>("ALL");
   const [sorting, setSorting] = React.useState<SortingState>([{ id: "kodeLengkap", desc: false }]);
@@ -803,6 +806,16 @@ export function AssetListClient({ initialAssets, distributions, userRole, opdNam
             </button>
           )}
           {userRole !== Role.MANAGER && (
+            <button
+              onClick={() => setIsPhotoMatchOpen(true)}
+              title="Foto stiker kode aset untuk mencocokkan dan menyimpan foto evidence otomatis"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-teal-500 text-teal-700 dark:text-teal-400 dark:border-teal-500 bg-transparent hover:bg-teal-50 dark:hover:bg-teal-950/30 active:scale-95 font-semibold text-sm transition-all duration-150 shadow-xs cursor-pointer"
+            >
+              <ScanSearch className="h-4 w-4 transition-transform group-hover:scale-110" />
+              Foto Evidence
+            </button>
+          )}
+          {userRole !== Role.MANAGER && (
             <Link href="/assets/tambah" prefetch={false}>
               <button className="group inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-400 bg-transparent hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 dark:hover:text-white hover:border-emerald-600 active:scale-95 font-semibold text-sm transition-all duration-150 shadow-sm cursor-pointer">
                 <Plus className="h-4 w-4 transition-transform group-hover:rotate-90 duration-200" />
@@ -1105,6 +1118,13 @@ export function AssetListClient({ initialAssets, distributions, userRole, opdNam
         </div>
       </div>
     )}
+
+    <AssetPhotoMatchModal
+      isOpen={isPhotoMatchOpen}
+      onClose={() => setIsPhotoMatchOpen(false)}
+      assets={assets}
+      onPhotoAttached={() => router.refresh()}
+    />
 
     <AlertDialog
       isOpen={alertDialog.isOpen}

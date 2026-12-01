@@ -2,7 +2,7 @@
 
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
-import { createAsset, updateAsset, deleteAsset, CreateAssetInput, UpdateAssetInput } from "@/services/asset";
+import { createAsset, updateAsset, deleteAsset, attachPhotoToAsset, CreateAssetInput, UpdateAssetInput } from "@/services/asset";
 import { DocumentService } from "@/services/document";
 import { Role, Kondisi } from "@prisma/client";
 import { importAssetsBatch, ExcelAssetRow } from "@/services/import";
@@ -192,5 +192,52 @@ export async function importAssetsBatchAction(rows: ExcelAssetRow[], defaultDist
   } catch (error: any) {
     console.error("Error in importAssetsBatchAction:", error);
     return { error: error.message || "Gagal melakukan proses import data." };
+  }
+}
+
+/**
+ * Server Action to attach an uploaded temporary photo directly to a matched asset
+ */
+export async function attachAssetPhotoAction(input: {
+  assetId: string;
+  tempKey: string;
+  originalFileName: string;
+  mimeType: string;
+  size: number;
+  setAsPrimary?: boolean;
+}) {
+  try {
+    const session = await requireWriteAccess();
+
+    const { doc, fotoUtama } = await attachPhotoToAsset(
+      {
+        ...input,
+        opdId: session.user.opdId,
+      },
+      session.user.id
+    );
+
+    revalidatePath("/assets");
+    revalidatePath(`/assets/${input.assetId}`);
+    revalidatePath(`/assets/${input.assetId}/edit`);
+    revalidatePath("/ruangan");
+    revalidatePath("/dashboard");
+
+    return {
+      success: true,
+      photo: {
+        id: doc.id,
+        url: DocumentService.generateFileUrl(doc.objectKey),
+        objectKey: doc.objectKey,
+        originalFileName: doc.originalFileName,
+        mimeType: doc.mimeType,
+        size: doc.size,
+        isPrimary: doc.isPrimary,
+      },
+      fotoUtama: fotoUtama ? DocumentService.generateFileUrl(fotoUtama) : "",
+    };
+  } catch (error: any) {
+    console.error("Error in attachAssetPhotoAction:", error);
+    return { error: error.message || "Gagal menyimpan foto ke aset." };
   }
 }

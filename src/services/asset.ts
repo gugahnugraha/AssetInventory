@@ -688,7 +688,7 @@ export async function updateAsset(id: string, data: UpdateAssetInput, userId: st
       { maxWait: 10000, timeout: 20000 }
     );
 
-    // 7. Cleanup temporary objects in R2 after DB transaction commits
+    // Cleanup temporary objects in R2 after DB transaction commits
     if (preparedPhotos.length > 0) {
       await Promise.allSettled(preparedPhotos.map((p) => DocumentService.deleteFromR2(p.tempKey)));
     }
@@ -701,6 +701,150 @@ export async function updateAsset(id: string, data: UpdateAssetInput, userId: st
       await DocumentService.deleteFromR2(key);
     }
     throw new Error(error.message || "Gagal memperbarui data aset");
+  }
+}
+
+export interface AttachAssetPhotoInput {
+  assetId: string;
+  opdId: string;
+  tempKey: string;
+  originalFileName: string;
+  mimeType: string;
+  size: number;
+  setAsPrimary?: boolean;
+}
+
+/**
+ * Attach a single temporary uploaded photo directly to an existing asset.
+ */
+export async function attachPhotoToAsset(input: AttachAssetPhotoInput, userId: string) {
+  let committedKeys: string[] = [];
+  try {
+    const existingAsset = await prisma.asset.findUnique({
+      where: { id: input.assetId },
+    });
+
+    if (!existingAsset || existingAsset.opdId !== input.opdId) {
+      throw new Error("Aset tidak ditemukan atau Anda tidak memiliki akses.");
+    }
+
+    const activeCount = await prisma.document.count({
+      where: {
+        entityId: input.assetId,
+        entityType: EntityType.ASSET,
+        documentType: DocumentType.PHOTO,
+        archivedAt: null,
+      },
+    });
+
+    if (activeCount >= 5) {
+      throw new Error("Aset ini sudah memiliki maksimal 5 foto dokumentasi.");
+    }
+
+    const allHistoricalPhotos = await prisma.document.findMany({
+      where: {
+        entityId: input.assetId,
+        entityType: EntityType.ASSET,
+        documentType: DocumentType.PHOTO,
+      },
+      select: { objectKey: true },
+    });
+
+    let maxDetailIdx = 0;
+    for (const doc of allHistoricalPhotos) {
+      const match = doc.objectKey.match(/detail-(\d+)/);
+      if (match) {
+        const idx = parseInt(match[1], 10);
+        if (idx > maxDetailIdx) maxDetailIdx = idx;
+      }
+    }
+
+    const preparedPhotos = await DocumentService.copyTemporaryAssetPhotos(
+      input.assetId,
+      [
+        {
+          tempKey: input.tempKey,
+          originalFileName: input.originalFileName,
+          mimeType: input.mimeType,
+          size: input.size,
+        },
+      ],
+      maxDetailIdx
+    );
+
+    if (preparedPhotos.length === 0) {
+      throw new Error("Gagal memproses file foto.");
+    }
+
+    const prepared = preparedPhotos[0];
+    committedKeys = [prepared.objectKey];
+
+    const makePrimary = Boolean(input.setAsPrimary || activeCount === 0 || !existingAsset.fotoUtama);
+
+    const result = await prisma.$transaction(
+      async (tx) => {
+        if (makePrimary) {
+          await tx.document.updateMany({
+            where: {
+              entityId: input.assetId,
+              entityType: EntityType.ASSET,
+              documentType: DocumentType.PHOTO,
+              archivedAt: null,
+              isPrimary: true,
+            },
+            data: { isPrimary: false },
+          });
+
+          await tx.asset.update({
+            where: { id: input.assetId },
+            data: { fotoUtama: prepared.objectKey },
+          });
+        }
+
+        const doc = await tx.document.create({
+          data: {
+            entityType: EntityType.ASSET,
+            entityId: input.assetId,
+            documentType: DocumentType.PHOTO,
+            bucket: prepared.bucket,
+            objectKey: prepared.objectKey,
+            originalFileName: prepared.originalFileName,
+            mimeType: prepared.mimeType,
+            size: prepared.size,
+            isPrimary: makePrimary,
+            uploadedBy: userId,
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            userId,
+            assetId: input.assetId,
+            action: "UPLOAD_PHOTO",
+            newValue: JSON.stringify({
+              objectKey: prepared.objectKey,
+              originalFileName: prepared.originalFileName,
+              isPrimary: makePrimary,
+            }),
+          },
+        });
+
+        return {
+          doc,
+          fotoUtama: makePrimary ? prepared.objectKey : existingAsset.fotoUtama,
+        };
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
+
+    await DocumentService.deleteFromR2(input.tempKey);
+    return result;
+  } catch (error: any) {
+    console.error("Error in attachPhotoToAsset:", error);
+    for (const key of committedKeys) {
+      await DocumentService.deleteFromR2(key);
+    }
+    throw new Error(error.message || "Gagal menyimpan foto ke aset.");
   }
 }
 
