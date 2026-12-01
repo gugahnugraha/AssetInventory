@@ -197,9 +197,9 @@ export function AssetPhotoMatchModal({
   return (
     <>
       <Dialog
-        open={isOpen}
-        onOpenChange={(open) => {
-          if (!open && !isSaving) onClose();
+        isOpen={isOpen}
+        onClose={() => {
+          if (!isSaving) onClose();
         }}
         className="max-w-2xl"
       >
