@@ -759,6 +759,8 @@ export async function attachPhotoToAsset(input: AttachAssetPhotoInput, userId: s
       }
     }
 
+    const makePrimary = Boolean(input.setAsPrimary || activeCount === 0 || !existingAsset.fotoUtama);
+
     const preparedPhotos = await DocumentService.copyTemporaryAssetPhotos(
       input.assetId,
       [
@@ -767,6 +769,7 @@ export async function attachPhotoToAsset(input: AttachAssetPhotoInput, userId: s
           originalFileName: input.originalFileName,
           mimeType: input.mimeType,
           size: input.size,
+          isPrimary: makePrimary,
         },
       ],
       maxDetailIdx
@@ -778,8 +781,6 @@ export async function attachPhotoToAsset(input: AttachAssetPhotoInput, userId: s
 
     const prepared = preparedPhotos[0];
     committedKeys = [prepared.objectKey];
-
-    const makePrimary = Boolean(input.setAsPrimary || activeCount === 0 || !existingAsset.fotoUtama);
 
     const result = await prisma.$transaction(
       async (tx) => {
