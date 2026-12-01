@@ -317,7 +317,7 @@ export function AssetPhotoMatchModal({
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
                         <span className="text-zinc-500 font-medium flex items-center gap-1">
                           <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                          Kode Terbaca:
+                          Kode Terbaca ({detection.source === "gemini" ? "Gemini AI" : "OCR"}):
                         </span>
                         {detection.ocrCandidates.length > 0 ? (
                           detection.ocrCandidates.slice(0, 4).map((code) => (

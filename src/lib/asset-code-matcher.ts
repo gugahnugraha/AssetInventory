@@ -5,6 +5,7 @@ export interface DetectionResult {
   ocrCandidates: string[];
   qrAssetId: string | null;
   qrRawText: string | null;
+  source?: "gemini" | "tesseract" | "qr";
 }
 
 export interface AssetMatchCandidate {
@@ -132,32 +133,80 @@ function buildOcrCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 /**
- * Read asset code text via OCR (priority 1) and QR code via jsQR (priority 2 fallback).
+ * Read asset code text via Gemini Vision AI (priority 1), fallback to Tesseract OCR,
+ * and QR code via jsQR (priority 2 fallback).
  */
 export async function detectAssetCodeFromImage(
   file: File,
   onProgress?: (percent: number) => void
 ): Promise<DetectionResult> {
   const baseCanvas = await fileToCanvas(file, 1600);
-  const ocrCanvas = buildOcrCanvas(baseCanvas);
 
-  // 1. Priority 1: OCR text recognition for asset code
   let rawOcrText = "";
   let ocrCandidates: string[] = [];
+  let source: "gemini" | "tesseract" | "qr" = "gemini";
 
+  // 1. Priority 1A: Gemini Vision API
+  let geminiSucceeded = false;
   try {
-    const Tesseract = await import("tesseract.js");
-    const result = await Tesseract.recognize(ocrCanvas, "eng", {
-      logger: (m: any) => {
-        if (m.status === "recognizing text" && typeof m.progress === "number" && onProgress) {
-          onProgress(Math.round(m.progress * 100));
+    if (onProgress) onProgress(25);
+    const dataUrl = baseCanvas.toDataURL("image/jpeg", 0.85);
+    const imageBase64 = dataUrl.split(",")[1] || "";
+
+    if (imageBase64) {
+      if (onProgress) onProgress(50);
+      const res = await fetch("/api/assets/detect-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageBase64, mimeType: "image/jpeg" }),
+      });
+
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.available) {
+          geminiSucceeded = true;
+          source = "gemini";
+          rawOcrText = json.rawText || "";
+
+          const combined = new Set<string>();
+          for (const c of json.assetCodes || []) {
+            const clean = String(c).trim().replace(/\s+/g, "");
+            if (clean) combined.add(clean);
+          }
+          for (const r of json.registerNumbers || []) {
+            const clean = String(r).trim().replace(/\D/g, "");
+            if (clean.length >= 3) combined.add(clean);
+          }
+          for (const extracted of extractCandidateCodes(rawOcrText)) {
+            combined.add(extracted);
+          }
+          ocrCandidates = Array.from(combined).sort((a, b) => b.length - a.length);
+          if (onProgress) onProgress(90);
         }
-      },
-    });
-    rawOcrText = result?.data?.text || "";
-    ocrCandidates = extractCandidateCodes(rawOcrText);
+      }
+    }
   } catch (err) {
-    console.warn("OCR recognition failed, continuing to QR fallback:", err);
+    console.warn("Gemini Vision detection failed, falling back to local OCR:", err);
+  }
+
+  // 1B. Fallback to local Tesseract OCR if Gemini API is unavailable
+  if (!geminiSucceeded) {
+    source = "tesseract";
+    const ocrCanvas = buildOcrCanvas(baseCanvas);
+    try {
+      const Tesseract = await import("tesseract.js");
+      const result = await Tesseract.recognize(ocrCanvas, "eng", {
+        logger: (m: any) => {
+          if (m.status === "recognizing text" && typeof m.progress === "number" && onProgress) {
+            onProgress(Math.round(m.progress * 100));
+          }
+        },
+      });
+      rawOcrText = result?.data?.text || "";
+      ocrCandidates = extractCandidateCodes(rawOcrText);
+    } catch (err) {
+      console.warn("OCR recognition failed, continuing to QR fallback:", err);
+    }
   }
 
   // 2. Priority 2: QR code fallback
@@ -184,11 +233,14 @@ export async function detectAssetCodeFromImage(
     console.warn("QR scan failed:", err);
   }
 
+  if (onProgress) onProgress(100);
+
   return {
     rawOcrText,
     ocrCandidates,
     qrAssetId,
     qrRawText,
+    source,
   };
 }
 
