@@ -437,22 +437,23 @@ export function AssetPhotoMatchModal({
                                     : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
                                 }`}
                               >
-                                <div className="flex items-start justify-between gap-2">
+                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 sm:gap-2">
                                   <div className="min-w-0">
-                                    <p className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                                    <p className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 break-all">
                                       {asset.kodeLengkap}
                                     </p>
-                                    <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                                    <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 line-clamp-2 sm:truncate">
                                       {asset.namaAset} {asset.merkType ? `— ${asset.merkType}` : ""}
                                     </p>
                                     <p className="text-[11px] text-zinc-500 mt-0.5">
                                       {asset.distribution?.nama || "-"}
                                       {asset.room ? ` • Ruang: ${asset.room.nama}` : ""}
+                                      {asset.tahunPembelian ? ` • Tahun: ${asset.tahunPembelian}` : ""}
                                     </p>
                                   </div>
                                   <Badge
                                     variant="outline"
-                                    className={`shrink-0 text-[10px] ${
+                                    className={`self-start shrink-0 text-[10px] ${
                                       score >= 80
                                         ? "bg-emerald-100 text-emerald-800 border-emerald-300"
                                         : "bg-sky-50 text-sky-700 border-sky-200"
