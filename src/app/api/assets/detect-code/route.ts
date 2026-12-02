@@ -6,12 +6,13 @@ Tugas Anda: baca gambar ini dan fokus HANYA pada:
 1. Kode Aset / Kode Barang yang berawalan "1.3." (contoh: 1.3.2.5.1.3.2, 1.3.02.05.01.03.002, atau 1.3.02.05.01.03.002.0001).
 2. Nomor Register / No. Reg (biasanya tertulis "No. Reg", "Reg.", atau angka 1-6 digit setelah/di bawah kode 1.3.x.x.x, contoh: 0001, 1002, 12).
 
-Utamakan membaca kode berawalan 1.3.x.x.x dan No. Reg nya walaupun gambar agak miring atau kurang terang.
+Utamakan membaca kode berawalan 1.3.x.x.x dan No. Reg nya walaupun gambar agak miring, terbalik, atau kurang terang.
+Jika kode 1.3.x.x.x dan No. Reg terbaca terpisah, gabungkan keduanya dengan tanda titik (.) pada bestQuery, contoh: jika kode "1.3.02.05.01.03.002" dan No. Reg "0001", maka bestQuery adalah "1.3.02.05.01.03.002.0001".
 Kembalikan HANYA JSON valid dengan struktur persis berikut:
 {
   "assetCodes": ["1.3.x.x.x..."],
   "registerNumbers": ["0001"],
-  "bestQuery": "gabungan kode 1.3.x.x.x dan no.reg jika ada, atau kode 1.3.x.x.x saja",
+  "bestQuery": "1.3.x.x.x.0001",
   "rawText": "teks relevan yang terbaca pada label"
 }
 Jika tidak ada kode 1.3.x.x.x atau No. Reg yang terbaca, kembalikan array kosong dan bestQuery "".`;

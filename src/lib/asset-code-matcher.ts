@@ -139,6 +139,46 @@ function buildOcrCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 /**
+ * Rotate an image File clockwise by `degrees` (default 90) and return a new JPEG File.
+ */
+export async function rotateImageFile(file: File, degrees = 90): Promise<File> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Gagal memuat gambar untuk diputar."));
+      image.src = objectUrl;
+    });
+
+    const rad = ((degrees % 360) * Math.PI) / 180;
+    const swapDims = Math.abs(degrees % 180) === 90;
+    const width = swapDims ? img.height : img.width;
+    const height = swapDims ? img.width : img.height;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas tidak didukung browser.");
+
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(rad);
+    ctx.drawImage(img, -img.width / 2, -img.height / 2);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.92)
+    );
+    if (!blob) throw new Error("Gagal memproses rotasi gambar.");
+
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "rotated-asset";
+    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/**
  * Read asset code text via Gemini Vision AI (priority 1), fallback to Tesseract OCR,
  * and QR code via jsQR (priority 2 fallback).
  */
@@ -196,10 +236,17 @@ export async function detectAssetCodeFromImage(
 
           const primaryCode = assetCodes.find((c) => c.startsWith("1.3.")) || assetCodes[0] || ocrCandidates.find((c) => c.startsWith("1.3.")) || "";
           const primaryReg = regNums[0] || "";
-          if (json.bestQuery) {
-            bestQuery = String(json.bestQuery).trim();
-          } else if (primaryCode && primaryReg && !primaryCode.endsWith(`.${primaryReg}`)) {
-            bestQuery = `${primaryCode} ${primaryReg}`;
+          const rawBest = typeof json.bestQuery === "string" ? json.bestQuery.trim().replace(/\s+/g, ".") : "";
+
+          if (primaryCode && primaryReg) {
+            const codeSegments = primaryCode.split(".").filter(Boolean);
+            const lastSeg = codeSegments[codeSegments.length - 1] || "";
+            const lastInt = parseInt(lastSeg, 10);
+            const regInt = parseInt(primaryReg, 10);
+            const alreadyHasReg = codeSegments.length >= 8 && !isNaN(lastInt) && !isNaN(regInt) && lastInt === regInt;
+            bestQuery = alreadyHasReg ? primaryCode : `${primaryCode}.${primaryReg}`;
+          } else if (rawBest) {
+            bestQuery = rawBest;
           } else {
             bestQuery = primaryCode || primaryReg || ocrCandidates[0] || "";
           }

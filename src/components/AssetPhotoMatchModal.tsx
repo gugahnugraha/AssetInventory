@@ -15,6 +15,7 @@ import {
   Search,
   Star,
   RotateCcw,
+  RotateCw,
   Sparkles,
   QrCode,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import { CameraCaptureModal } from "@/components/CameraCaptureModal";
 import {
   detectAssetCodeFromImage,
   matchAssetsByDetection,
+  rotateImageFile,
   DetectionResult,
   AssetMatchCandidate,
 } from "@/lib/asset-code-matcher";
@@ -150,6 +152,17 @@ export function AssetPhotoMatchModal({
     }
   };
 
+  const handleRotateImage = async () => {
+    if (!selectedFile || isScanning || isSaving) return;
+    try {
+      const rotated = await rotateImageFile(selectedFile, 90);
+      await processImageFile(rotated);
+    } catch (err: any) {
+      console.error("Rotate image error:", err);
+      setError(err?.message || "Gagal memutar gambar.");
+    }
+  };
+
   const handleSavePhoto = async () => {
     if (!selectedFile || !selectedAsset) return;
 
@@ -274,7 +287,7 @@ export function AssetPhotoMatchModal({
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Photo preview + retake */}
+                  {/* Photo preview + rotate + retake */}
                   <div className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-950 flex items-center justify-center max-h-56">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -282,17 +295,31 @@ export function AssetPhotoMatchModal({
                       alt="Preview Foto Evidence"
                       className="max-h-56 w-auto object-contain"
                     />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      disabled={isScanning || isSaving}
-                      onClick={resetAll}
-                      className="absolute top-2 right-2 h-8 text-xs shadow-md"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                      Ganti Foto
-                    </Button>
+                    <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={isScanning || isSaving}
+                        onClick={handleRotateImage}
+                        title="Putar foto 90° searah jarum jam dan baca ulang kode aset"
+                        className="h-8 text-xs shadow-md"
+                      >
+                        <RotateCw className="h-3.5 w-3.5 mr-1" />
+                        Putar 90°
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={isScanning || isSaving}
+                        onClick={resetAll}
+                        className="h-8 text-xs shadow-md"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                        Ganti Foto
+                      </Button>
+                    </div>
                   </div>
 
                   {/* OCR Scanning Progress */}
