@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
 import { Kondisi } from "@prisma/client";
 import { ShieldCheck, MapPin, Tag, Briefcase, Camera, Box, AlertCircle } from "lucide-react";
 
@@ -46,11 +45,11 @@ export function ScanAssetClient({ asset, fotoUrl }: ScanAssetClientProps) {
         <div className="bg-white rounded-2xl shadow-sm border border-zinc-200 overflow-hidden">
           {fotoUrl ? (
             <div className="w-full h-56 relative bg-zinc-100">
-              <Image 
-                src={fotoUrl} 
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={fotoUrl}
                 alt={asset.namaAset}
-                fill
-                className="object-cover"
+                className="w-full h-full object-cover"
               />
             </div>
           ) : (
