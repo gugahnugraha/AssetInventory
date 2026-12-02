@@ -76,6 +76,13 @@ export default async function AssetDetailPage({ params }: AssetDetailPageProps) 
                   nama: (asset as any).room.distribution.nama,
                 }
               : null,
+            pjHolder: (asset as any).room.pjHolder
+              ? {
+                  id: (asset as any).room.pjHolder.id,
+                  nama: (asset as any).room.pjHolder.nama,
+                  nip: (asset as any).room.pjHolder.nip,
+                }
+              : null,
           }
         : null,
       holder: asset.holder
@@ -118,6 +125,16 @@ export default async function AssetDetailPage({ params }: AssetDetailPageProps) 
         toDistribution: h.toDistribution ? {
           id: h.toDistribution.id,
           nama: h.toDistribution.nama,
+        } : null,
+        fromRoom: h.fromRoom ? {
+          id: h.fromRoom.id,
+          nama: h.fromRoom.nama,
+          kode: h.fromRoom.kode,
+        } : null,
+        toRoom: h.toRoom ? {
+          id: h.toRoom.id,
+          nama: h.toRoom.nama,
+          kode: h.toRoom.kode,
         } : null,
         fromHolder: h.fromHolder ? {
           id: h.fromHolder.id,

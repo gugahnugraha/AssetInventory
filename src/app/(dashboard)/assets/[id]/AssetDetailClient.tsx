@@ -278,6 +278,14 @@ export function AssetDetailClient({ asset, userRole, reconHistory = [] }: AssetD
     if (log.action === "DELETE") {
       return "Aset dihapus dari sistem.";
     }
+    if (log.action === "UPLOAD_PHOTO") {
+      try {
+        const info = JSON.parse(log.newValue || "{}");
+        return `Foto dokumentasi ditambahkan${info.originalFileName ? ` (${info.originalFileName})` : ""}${info.isPrimary ? " sebagai Foto Utama" : ""}.`;
+      } catch {
+        return "Foto dokumentasi aset ditambahkan.";
+      }
+    }
 
     try {
       const oldObj = JSON.parse(log.oldValue || "{}");
@@ -288,23 +296,35 @@ export function AssetDetailClient({ asset, userRole, reconHistory = [] }: AssetD
         changes.push(`Kondisi berubah dari "${getKondisiLabel(oldObj.kondisi)}" menjadi "${getKondisiLabel(newObj.kondisi)}"`);
       }
       if (oldObj.holderId !== newObj.holderId) {
-        changes.push(`Penanggung jawab (pemegang barang) diperbarui`);
+        changes.push("Penanggung jawab (pemegang barang) diperbarui");
       }
       if (oldObj.distributionId !== newObj.distributionId) {
-        changes.push(`Lokasi penempatan bidang diperbarui`);
+        changes.push("Bidang pemilik/distribusi diperbarui");
       }
-      if (oldObj.jenisAset !== newObj.jenisAset || oldObj.merkType !== newObj.merkType) {
-        changes.push(`Spesifikasi barang (jenis/merk) disunting`);
+      if (oldObj.roomId !== newObj.roomId) {
+        changes.push("Penempatan ruangan (KIR) diperbarui");
+      }
+      if (oldObj.namaAset !== newObj.namaAset || oldObj.merkType !== newObj.merkType) {
+        changes.push("Identitas barang (nama/merk) disunting");
+      }
+      if (oldObj.spesifikasi !== newObj.spesifikasi || oldObj.material !== newObj.material || oldObj.caraPerolehan !== newObj.caraPerolehan) {
+        changes.push("Spesifikasi / bahan / cara perolehan disunting");
+      }
+      if (oldObj.harga !== newObj.harga) {
+        changes.push("Harga perolehan diperbarui");
+      }
+      if (oldObj.tahunPembelian !== newObj.tahunPembelian) {
+        changes.push("Tahun pembelian diperbarui");
       }
       if (oldObj.catatan !== newObj.catatan) {
-        changes.push(`Catatan keterangan diperbarui`);
+        changes.push("Catatan keterangan diperbarui");
       }
       if (oldObj.fotoUtama !== newObj.fotoUtama) {
-        changes.push(`Foto dokumentasi utama diubah`);
+        changes.push("Foto dokumentasi utama diubah");
       }
 
       return changes.length > 0 ? changes.join(", ") : "Perubahan informasi data aset.";
-    } catch (e) {
+    } catch {
       return "Penyuntingan data aset.";
     }
   };
@@ -518,8 +538,11 @@ export function AssetDetailClient({ asset, userRole, reconHistory = [] }: AssetD
                 <div className="flex items-start gap-3">
                   <MapPin className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-semibold text-zinc-800 dark:text-zinc-200">Bidang Distribusi</p>
+                    <p className="font-semibold text-zinc-800 dark:text-zinc-200">Bidang Pemilik / Pencatat</p>
                     <p className="text-zinc-800 dark:text-zinc-400 mt-0.5 font-medium">{asset.distribution.nama}</p>
+                    {asset.opd?.nama && (
+                      <p className="text-xs text-zinc-500 mt-0.5">{asset.opd.nama}</p>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
@@ -536,6 +559,11 @@ export function AssetDetailClient({ asset, userRole, reconHistory = [] }: AssetD
                         </Link>
                         {asset.room.lantai && (
                           <p className="text-xs text-zinc-500">{asset.room.lantai}</p>
+                        )}
+                        {asset.room.pjHolder?.nama && (
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                            PIC Ruangan: <span className="font-medium">{asset.room.pjHolder.nama}</span>
+                          </p>
                         )}
                         {asset.room.distribution && asset.room.distribution.id !== asset.distribution.id && (
                           <div>
@@ -582,6 +610,12 @@ export function AssetDetailClient({ asset, userRole, reconHistory = [] }: AssetD
                 <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-zinc-100 dark:divide-zinc-800/50">
                   <div className="p-5 space-y-4">
                     <div>
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">KIB & Kategori</span>
+                      <span className="font-semibold text-zinc-800 dark:text-zinc-200 text-sm">
+                        {asset.category?.kib ? `KIB ${asset.category.kib.kode} (${asset.category.kib.nama})` : "KIB B"} — {asset.category?.nama || "-"}
+                      </span>
+                    </div>
+                    <div>
                       <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Merk / Type</span>
                       <span className="font-bold text-zinc-900 dark:text-zinc-100 text-base">{asset.merkType || "-"}</span>
                     </div>
@@ -601,18 +635,25 @@ export function AssetDetailClient({ asset, userRole, reconHistory = [] }: AssetD
                     </div>
                     <div>
                       <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Tahun Pembelian</span>
-                      <span className="font-semibold text-zinc-800 dark:text-zinc-300 text-sm">{asset.tahunPembelian}</span>
+                      <span className="font-semibold text-zinc-800 dark:text-zinc-300 text-sm">
+                        {asset.tahunPembelian}
+                        {asset.tahunPembelian && new Date().getFullYear() >= asset.tahunPembelian
+                          ? ` (${new Date().getFullYear() - asset.tahunPembelian} tahun)`
+                          : ""}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-3">
                       <div>
-                        <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Kode Aset</span>
-                        <span className="font-mono font-bold text-zinc-700 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded text-sm">
-                          1.3.{String(asset.kode1).padStart(2, '0')}.{String(asset.kode2).padStart(2, '0')}.{String(asset.kode3).padStart(2, '0')}.{String(asset.kode4).padStart(2, '0')}.{String(asset.kode5).padStart(3, '0')}
+                        <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Kode Lengkap Barang</span>
+                        <span className="font-mono font-bold text-zinc-700 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded text-xs sm:text-sm break-all">
+                          {asset.kodeLengkap}
                         </span>
                       </div>
                       <div>
-                        <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Register</span>
-                        <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-sm">{asset.nomorRegister}</span>
+                        <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">No. Register</span>
+                        <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-sm">
+                          {String(asset.nomorRegister ?? 0).padStart(4, "0")}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -623,6 +664,15 @@ export function AssetDetailClient({ asset, userRole, reconHistory = [] }: AssetD
                   <p className="font-medium text-zinc-800 dark:text-zinc-300 leading-relaxed text-sm break-words max-w-[95%]">
                     {asset.spesifikasi || "-"}
                   </p>
+                </div>
+                {/* Metadata timestamps */}
+                <div className="border-t border-zinc-100 dark:border-zinc-800/50 px-5 py-3 bg-white dark:bg-zinc-950 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+                  <span>
+                    Dicatat pada: <strong className="text-zinc-700 dark:text-zinc-300">{formatDate(asset.createdAt)}</strong>
+                  </span>
+                  <span>
+                    Diperbarui: <strong className="text-zinc-700 dark:text-zinc-300">{formatDate(asset.updatedAt)}</strong>
+                  </span>
                 </div>
               </CardContent>
             </Card>
@@ -739,6 +789,11 @@ export function AssetDetailClient({ asset, userRole, reconHistory = [] }: AssetD
                               <span className="text-zinc-500 font-normal">{h.fromDistribution?.nama || "-"}</span>
                               <span className="text-zinc-400 text-[10px]">↓</span>
                               <span className="text-emerald-800 font-bold">{h.toDistribution?.nama || "-"}</span>
+                              {(h.fromRoom || h.toRoom) && (
+                                <span className="text-[10px] text-teal-700 mt-0.5">
+                                  Ruang: {h.fromRoom?.nama || "-"} → {h.toRoom?.nama || "-"}
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td className="py-4 px-4">

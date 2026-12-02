@@ -129,6 +129,7 @@ export async function getAllAssets(opdId: string, filters?: AssetFilterInput) {
         room: {
           include: {
             distribution: true,
+            pjHolder: true,
           },
         },
         holder: true,
@@ -168,6 +169,7 @@ export async function getAssetById(id: string) {
         room: {
           include: {
             distribution: true,
+            pjHolder: true,
           },
         },
         holder: true,
@@ -191,6 +193,8 @@ export async function getAssetById(id: string) {
           include: {
             fromDistribution: true,
             toDistribution: true,
+            fromRoom: true,
+            toRoom: true,
             fromHolder: true,
             toHolder: true,
             creator: {
@@ -992,6 +996,7 @@ export async function getDashboardStats(opdId: string) {
         room: {
           include: {
             distribution: true,
+            pjHolder: true,
           },
         },
         holder: true,
