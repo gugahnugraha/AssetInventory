@@ -19,6 +19,9 @@ import {
   RotateCw,
   Sparkles,
   QrCode,
+  ZoomIn,
+  ZoomOut,
+  X,
 } from "lucide-react";
 import { CameraCaptureModal } from "@/components/CameraCaptureModal";
 import {
@@ -47,6 +50,8 @@ export function AssetPhotoMatchModal({
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const [isCameraOpen, setIsCameraOpen] = React.useState(false);
+  const [isZoomOpen, setIsZoomOpen] = React.useState(false);
+  const [zoomScale, setZoomScale] = React.useState(1);
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
 
@@ -80,6 +85,8 @@ export function AssetPhotoMatchModal({
     setIsSaving(false);
     setError(null);
     setSavedInfo(null);
+    setIsZoomOpen(false);
+    setZoomScale(1);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -289,38 +296,50 @@ export function AssetPhotoMatchModal({
               ) : (
                 <div className="space-y-4">
                   {/* Photo preview + rotate + retake */}
-                  <div className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-950 flex items-center justify-center max-h-56">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setZoomScale(1);
+                      setIsZoomOpen(true);
+                    }}
+                    title="Klik untuk memperbesar foto"
+                    className="group relative w-full rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-950 flex items-center justify-center max-h-56 cursor-zoom-in"
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={previewUrl}
                       alt="Preview Foto Evidence"
-                      className="max-h-56 w-auto object-contain"
+                      className="max-h-56 w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"
                     />
-                    <div className="absolute top-2 right-2 flex items-center gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        disabled={isScanning || isSaving}
-                        onClick={handleRotateImage}
-                        title="Putar foto 90° searah jarum jam dan baca ulang kode aset"
-                        className="h-8 text-xs shadow-md"
-                      >
-                        <RotateCw className="h-3.5 w-3.5 mr-1" />
-                        Putar 90°
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        disabled={isScanning || isSaving}
-                        onClick={resetAll}
-                        className="h-8 text-xs shadow-md"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                        Ganti Foto
-                      </Button>
-                    </div>
+                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xs">
+                      <ZoomIn className="h-3.5 w-3.5" />
+                      Perbesar
+                    </span>
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isScanning || isSaving}
+                      onClick={handleRotateImage}
+                      title="Putar foto 90° searah jarum jam dan baca ulang kode aset"
+                      className="h-9 text-xs w-full"
+                    >
+                      <RotateCw className="h-3.5 w-3.5 mr-1.5" />
+                      Putar 90°
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isScanning || isSaving}
+                      onClick={resetAll}
+                      className="h-9 text-xs w-full"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                      Ganti Foto
+                    </Button>
                   </div>
 
                   {/* OCR Scanning Progress */}
@@ -522,6 +541,64 @@ export function AssetPhotoMatchModal({
           processImageFile(file);
         }}
       />
+
+      {isZoomOpen && previewUrl && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/90 backdrop-blur-xs flex flex-col items-center justify-center p-3 sm:p-6"
+          onClick={() => setIsZoomOpen(false)}
+        >
+          <div
+            className="absolute top-3 right-3 sm:top-5 sm:right-5 flex items-center gap-2 z-10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setZoomScale((s) => (s === 1 ? 2 : 1))}
+              className="h-9 text-xs shadow-lg"
+            >
+              {zoomScale === 1 ? (
+                <>
+                  <ZoomIn className="h-4 w-4 mr-1.5" />
+                  Zoom 2x
+                </>
+              ) : (
+                <>
+                  <ZoomOut className="h-4 w-4 mr-1.5" />
+                  Normal (1x)
+                </>
+              )}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setIsZoomOpen(false)}
+              className="h-9 w-9 p-0 shadow-lg"
+              aria-label="Tutup preview"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+
+          <div
+            className="max-h-[88dvh] max-w-[95vw] overflow-auto rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={previewUrl}
+              alt="Zoom Foto Evidence"
+              onClick={() => setZoomScale((s) => (s === 1 ? 2 : 1))}
+              style={{ transform: `scale(${zoomScale})`, transformOrigin: "center center" }}
+              className={`max-h-[85dvh] max-w-[92vw] w-auto object-contain transition-transform duration-200 ${
+                zoomScale > 1 ? "cursor-zoom-out" : "cursor-zoom-in"
+              }`}
+            />
+          </div>
+        </div>
+      )}
     </>
   );
 }
