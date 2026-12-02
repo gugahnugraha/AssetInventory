@@ -139,7 +139,7 @@ export function ScanAssetClient({ asset, fotoUrl }: ScanAssetClientProps) {
               <div>
                 <p className="text-xs font-medium text-zinc-500 mb-0.5">Pemegang Barang</p>
                 <p className="text-sm font-semibold text-zinc-900">
-                  {asset.holder?.nama || "Gudang Umum / Belum Terdistribusi"}
+                  {asset.holder?.nama || "Gudang Umum / Inventarisasi Umum"}
                 </p>
               </div>
             </div>
