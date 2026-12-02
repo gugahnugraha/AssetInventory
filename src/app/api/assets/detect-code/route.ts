@@ -2,13 +2,16 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 
 const GEMINI_PROMPT = `Anda adalah sistem pembaca label/stiker kode aset Barang Milik Daerah (BMD).
-Tugas Anda: baca gambar ini dan fokus HANYA pada:
-1. Kode Aset / Kode Barang yang berawalan "1.3." (contoh: 1.3.2.5.1.3.2, 1.3.02.05.01.03.002, atau 1.3.02.05.01.03.002.0001).
-2. Nomor Register / No. Reg (biasanya tertulis "No. Reg", "Reg.", atau angka 1-6 digit setelah/di bawah kode 1.3.x.x.x, contoh: 0001, 1002, 12).
+Tugas Anda: baca gambar ini dan fokus mengekstrak:
+1. Kode Aset / Kode Barang berawalan "1.3." — bisa berupa:
+   a) Teks bertitik biasa, contoh: "1.3.2.5.1.3.2" atau "1.3.02.05.01.03.002".
+   b) Angka di dalam KOTAK-KOTAK KOLOM (tabel grid) di mana kotak pertama berisi "1", kotak kedua berisi "3", lalu kotak-kotak berikutnya berisi angka kode (contoh: [1] [3] [02] [05] [01] [03] [002]). Gabungkan angka-angka dalam kotak kolom tersebut dengan tanda titik (.) menjadi "1.3.02.05.01.03.002".
+2. Nomor Register / No. Reg — bisa tertulis "No. Reg", "Reg.", "No. Register", atau berada di kotak kolom khusus register (biasanya 1-6 digit angka seperti "0001", "1002", "12").
 
-Utamakan membaca kode berawalan 1.3.x.x.x dan No. Reg nya walaupun gambar agak miring, terbalik, atau kurang terang.
-Jika kode 1.3.x.x.x dan No. Reg terbaca terpisah, gabungkan keduanya dengan tanda titik (.) pada bestQuery, contoh: jika kode "1.3.02.05.01.03.002" dan No. Reg "0001", maka bestQuery adalah "1.3.02.05.01.03.002.0001".
-Kembalikan HANYA JSON valid dengan struktur persis berikut:
+PENTING:
+- Utamakan membaca kode berawalan 1.3.x.x.x (baik bertitik maupun di dalam kotak kolom) DAN No. Reg-nya, walaupun gambar agak miring, terbalik, atau kurang terang.
+- Jika kode 1.3.x.x.x dan No. Reg sama-sama terbaca, WAJIB gabungkan keduanya dengan tanda titik (.) di field "bestQuery" (contoh: "1.3.02.05.01.03.002.0001").
+- Kembalikan HANYA JSON valid dengan struktur persis berikut:
 {
   "assetCodes": ["1.3.x.x.x..."],
   "registerNumbers": ["0001"],

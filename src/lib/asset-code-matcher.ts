@@ -216,11 +216,19 @@ export async function detectAssetCodeFromImage(
           rawOcrText = json.rawText || "";
 
           const assetCodes: string[] = (json.assetCodes || [])
-            .map((c: any) => String(c).trim().replace(/\s+/g, ""))
+            .map((c: any) => String(c).trim().replace(/\s+/g, "."))
             .filter(Boolean);
           const regNums: string[] = (json.registerNumbers || [])
             .map((r: any) => String(r).trim().replace(/\D/g, ""))
             .filter((r: string) => r.length >= 1);
+
+          // Also extract No. Reg from rawText if Gemini only put it in rawText
+          if (regNums.length === 0 && rawOcrText) {
+            const regMatch = rawOcrText.match(/(?:no\.?\s*reg(?:ister)?|reg(?:ister)?)\s*[:.\-#]?\s*(\d{1,6})/i);
+            if (regMatch?.[1]) {
+              regNums.push(regMatch[1]);
+            }
+          }
 
           const combined = new Set<string>([...assetCodes, ...regNums]);
           for (const extracted of extractCandidateCodes(rawOcrText)) {
