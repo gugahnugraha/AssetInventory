@@ -2,15 +2,19 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 
 const GEMINI_PROMPT = `Anda adalah sistem pembaca label/stiker kode aset Barang Milik Daerah (BMD).
-Tugas Anda: baca gambar ini dan ekstrak semua nomor kode barang / kode aset (contoh format: 1.3.2.5.1.3.2.1001 atau 1.3.02.05.01.03.002.0001 atau kode inventaris bertitik/strip) serta nomor register (angka 3-6 digit) yang tercetak pada stiker, label, atau bodi barang.
-Utamakan membaca nomor kode asetnya walaupun gambar agak miring atau kurang terang.
+Tugas Anda: baca gambar ini dan fokus HANYA pada:
+1. Kode Aset / Kode Barang yang berawalan "1.3." (contoh: 1.3.2.5.1.3.2, 1.3.02.05.01.03.002, atau 1.3.02.05.01.03.002.0001).
+2. Nomor Register / No. Reg (biasanya tertulis "No. Reg", "Reg.", atau angka 1-6 digit setelah/di bawah kode 1.3.x.x.x, contoh: 0001, 1002, 12).
+
+Utamakan membaca kode berawalan 1.3.x.x.x dan No. Reg nya walaupun gambar agak miring atau kurang terang.
 Kembalikan HANYA JSON valid dengan struktur persis berikut:
 {
-  "assetCodes": ["..."],
-  "registerNumbers": ["..."],
-  "rawText": "semua teks relevan yang terbaca pada label"
+  "assetCodes": ["1.3.x.x.x..."],
+  "registerNumbers": ["0001"],
+  "bestQuery": "gabungan kode 1.3.x.x.x dan no.reg jika ada, atau kode 1.3.x.x.x saja",
+  "rawText": "teks relevan yang terbaca pada label"
 }
-Jika tidak ada kode yang terbaca, kembalikan array kosong.`;
+Jika tidak ada kode 1.3.x.x.x atau No. Reg yang terbaca, kembalikan array kosong dan bestQuery "".`;
 
 async function callGeminiVision(apiKey: string, model: string, imageBase64: string, mimeType: string) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -82,7 +86,7 @@ export async function POST(req: Request) {
     const data = await response.json();
     const rawContent = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
 
-    let parsed: { assetCodes?: string[]; registerNumbers?: string[]; rawText?: string } = {};
+    let parsed: { assetCodes?: string[]; registerNumbers?: string[]; bestQuery?: string; rawText?: string } = {};
     try {
       const cleanedJson = rawContent
         .replace(/^```json\s*/i, "")
@@ -91,13 +95,14 @@ export async function POST(req: Request) {
         .trim();
       parsed = JSON.parse(cleanedJson);
     } catch {
-      parsed = { assetCodes: [], registerNumbers: [], rawText: rawContent };
+      parsed = { assetCodes: [], registerNumbers: [], bestQuery: "", rawText: rawContent };
     }
 
     return NextResponse.json({
       available: true,
       assetCodes: Array.isArray(parsed.assetCodes) ? parsed.assetCodes.map(String) : [],
       registerNumbers: Array.isArray(parsed.registerNumbers) ? parsed.registerNumbers.map(String) : [],
+      bestQuery: typeof parsed.bestQuery === "string" ? parsed.bestQuery.trim() : "",
       rawText: typeof parsed.rawText === "string" ? parsed.rawText : "",
     });
   } catch (error: any) {

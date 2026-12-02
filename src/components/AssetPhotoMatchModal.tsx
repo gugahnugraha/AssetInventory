@@ -132,6 +132,9 @@ export function AssetPhotoMatchModal({
     try {
       const res = await detectAssetCodeFromImage(file, (pct) => setScanProgress(pct));
       setDetection(res);
+      if (res.bestQuery) {
+        setManualQuery(res.bestQuery);
+      }
     } catch (err: any) {
       console.error("Code detection error:", err);
       setError("Gagal membaca gambar secara otomatis. Silakan cari kode/nama aset secara manual.");
@@ -346,8 +349,8 @@ export function AssetPhotoMatchModal({
                         <Input
                           value={manualQuery}
                           onChange={(e) => setManualQuery(e.target.value)}
-                          placeholder="Koreksi kode aset / cari manual (kode, register, nama barang)..."
-                          className="pl-9 text-sm"
+                          placeholder="Kode aset (1.3.x.x.x) & No. Reg otomatis terisi di sini untuk mencari..."
+                          className="pl-9 text-sm font-mono"
                         />
                       </div>
                     </div>

@@ -3,6 +3,7 @@
 export interface DetectionResult {
   rawOcrText: string;
   ocrCandidates: string[];
+  bestQuery: string;
   qrAssetId: string | null;
   qrRawText: string | null;
   source?: "gemini" | "tesseract" | "qr";
@@ -83,8 +84,13 @@ export function extractCandidateCodes(rawText: string): string[] {
     }
   }
 
-  // Sort longer (more specific) codes first
-  return Array.from(candidates).sort((a, b) => b.length - a.length);
+  // Sort 1.3.* codes first, then longer (more specific) codes
+  return Array.from(candidates).sort((a, b) => {
+    const aIs13 = a.startsWith("1.3.") ? 1 : 0;
+    const bIs13 = b.startsWith("1.3.") ? 1 : 0;
+    if (aIs13 !== bIs13) return bIs13 - aIs13;
+    return b.length - a.length;
+  });
 }
 
 /**
@@ -144,6 +150,7 @@ export async function detectAssetCodeFromImage(
 
   let rawOcrText = "";
   let ocrCandidates: string[] = [];
+  let bestQuery = "";
   let source: "gemini" | "tesseract" | "qr" = "gemini";
 
   // 1. Priority 1A: Gemini Vision API
@@ -168,19 +175,35 @@ export async function detectAssetCodeFromImage(
           source = "gemini";
           rawOcrText = json.rawText || "";
 
-          const combined = new Set<string>();
-          for (const c of json.assetCodes || []) {
-            const clean = String(c).trim().replace(/\s+/g, "");
-            if (clean) combined.add(clean);
-          }
-          for (const r of json.registerNumbers || []) {
-            const clean = String(r).trim().replace(/\D/g, "");
-            if (clean.length >= 3) combined.add(clean);
-          }
+          const assetCodes: string[] = (json.assetCodes || [])
+            .map((c: any) => String(c).trim().replace(/\s+/g, ""))
+            .filter(Boolean);
+          const regNums: string[] = (json.registerNumbers || [])
+            .map((r: any) => String(r).trim().replace(/\D/g, ""))
+            .filter((r: string) => r.length >= 1);
+
+          const combined = new Set<string>([...assetCodes, ...regNums]);
           for (const extracted of extractCandidateCodes(rawOcrText)) {
             combined.add(extracted);
           }
-          ocrCandidates = Array.from(combined).sort((a, b) => b.length - a.length);
+
+          ocrCandidates = Array.from(combined).sort((a, b) => {
+            const aIs13 = a.startsWith("1.3.") ? 1 : 0;
+            const bIs13 = b.startsWith("1.3.") ? 1 : 0;
+            if (aIs13 !== bIs13) return bIs13 - aIs13;
+            return b.length - a.length;
+          });
+
+          const primaryCode = assetCodes.find((c) => c.startsWith("1.3.")) || assetCodes[0] || ocrCandidates.find((c) => c.startsWith("1.3.")) || "";
+          const primaryReg = regNums[0] || "";
+          if (json.bestQuery) {
+            bestQuery = String(json.bestQuery).trim();
+          } else if (primaryCode && primaryReg && !primaryCode.endsWith(`.${primaryReg}`)) {
+            bestQuery = `${primaryCode} ${primaryReg}`;
+          } else {
+            bestQuery = primaryCode || primaryReg || ocrCandidates[0] || "";
+          }
+
           if (onProgress) onProgress(90);
         }
       }
@@ -204,6 +227,7 @@ export async function detectAssetCodeFromImage(
       });
       rawOcrText = result?.data?.text || "";
       ocrCandidates = extractCandidateCodes(rawOcrText);
+      bestQuery = ocrCandidates.find((c) => c.startsWith("1.3.")) || ocrCandidates[0] || "";
     } catch (err) {
       console.warn("OCR recognition failed, continuing to QR fallback:", err);
     }
@@ -238,6 +262,7 @@ export async function detectAssetCodeFromImage(
   return {
     rawOcrText,
     ocrCandidates,
+    bestQuery,
     qrAssetId,
     qrRawText,
     source,
@@ -261,12 +286,16 @@ export function matchAssetsByDetection(
     }
   };
 
-  // Manual search/override mode
+  // Manual / auto-populated searchbar query mode (supports "1.3.x.x.x" + "no.reg")
   const trimmedManual = manualQuery?.trim() || "";
   if (trimmedManual) {
+    const tokens = trimmedManual.split(/\s+/).filter(Boolean);
+    const codeToken = tokens.find((t) => t.includes(".")) || trimmedManual;
+    const regToken = tokens.length > 1 ? tokens.find((t) => /^\d{1,6}$/.test(t)) || "" : "";
+
     const qLower = trimmedManual.toLowerCase();
-    const qNorm = normalizeAssetCodeSegments(trimmedManual);
-    const qDigits = trimmedManual.replace(/\D/g, "");
+    const qNorm = normalizeAssetCodeSegments(codeToken);
+    const qDigits = (regToken || trimmedManual).replace(/\D/g, "");
 
     for (const asset of assets) {
       const kode = String(asset.kodeLengkap || "");
@@ -274,11 +303,19 @@ export function matchAssetsByDetection(
       const reg = String(asset.nomorRegister || "");
       const regPadded = reg.padStart(4, "0");
 
-      if (kode.toLowerCase() === qLower || (qNorm && kodeNorm === qNorm)) {
-        upsert(asset, 100, "Cocok Persis Kode Aset", kode);
-      } else if (kode.toLowerCase().includes(qLower) || (qNorm && kodeNorm.includes(qNorm))) {
-        upsert(asset, 85, "Cocok Sebagian Kode Aset", kode);
-      } else if (qDigits && qDigits.length >= 3 && (reg === String(parseInt(qDigits, 10)) || regPadded === qDigits)) {
+      const codeExact = kode.toLowerCase() === qLower || (qNorm && kodeNorm === qNorm);
+      const codePartial = kode.toLowerCase().includes(codeToken.toLowerCase()) || (qNorm && kodeNorm.includes(qNorm));
+      const regExact = Boolean(
+        regToken
+          ? reg === String(parseInt(regToken, 10)) || regPadded === regToken
+          : qDigits && qDigits.length >= 3 && (reg === String(parseInt(qDigits, 10)) || regPadded === qDigits)
+      );
+
+      if (codeExact || (codePartial && regToken && regExact)) {
+        upsert(asset, 100, "Cocok Persis Kode & No. Reg", kode);
+      } else if (codePartial) {
+        upsert(asset, 85, "Cocok Kode Aset (1.3...)", kode);
+      } else if (regExact) {
         upsert(asset, 70, "Cocok Nomor Register", regPadded);
       } else if (
         String(asset.namaAset || "").toLowerCase().includes(qLower) ||
