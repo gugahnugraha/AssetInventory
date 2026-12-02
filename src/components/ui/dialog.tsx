@@ -24,17 +24,23 @@ export function Dialog({ isOpen, onClose, children, className }: DialogProps) {
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       {/* Backdrop overlay */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
         onClick={onClose}
       />
       {/* Dialog container */}
-      <div className={cn("relative z-10 w-full max-w-lg rounded-xl border bg-background p-6 shadow-2xl animate-in fade-in-0 zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto", className)}>
+      <div
+        className={cn(
+          "relative z-10 w-full max-w-lg rounded-t-2xl sm:rounded-xl border bg-background p-4 sm:p-6 shadow-2xl animate-in fade-in-0 zoom-in-95 duration-200 max-h-[92dvh] sm:max-h-[90vh] overflow-y-auto",
+          className
+        )}
+      >
         <button
+          type="button"
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer"
+          className="absolute right-3.5 top-3.5 sm:right-4 sm:top-4 rounded-md p-1 opacity-70 ring-offset-background transition-opacity hover:opacity-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer"
         >
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
@@ -51,7 +57,7 @@ export function DialogHeader({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("flex flex-col space-y-1.5 text-center sm:text-left pb-4 border-b mb-4", className)}
+      className={cn("flex flex-col space-y-1 text-left pr-8 pb-3 sm:pb-4 border-b mb-3 sm:mb-4", className)}
       {...props}
     />
   )
@@ -63,7 +69,7 @@ export function DialogTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h2
-      className={cn("text-lg font-semibold leading-none tracking-tight", className)}
+      className={cn("text-base sm:text-lg font-semibold leading-snug tracking-tight", className)}
       {...props}
     />
   )
@@ -75,7 +81,7 @@ export function DialogDescription({
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={cn("text-sm text-muted-foreground mt-1", className)}
+      className={cn("text-xs sm:text-sm text-muted-foreground mt-1 leading-relaxed", className)}
       {...props}
     />
   )
@@ -88,7 +94,7 @@ export function DialogFooter({
   return (
     <div
       className={cn(
-        "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 pt-4 border-t mt-4 gap-2",
+        "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 pt-3 sm:pt-4 border-t mt-3 sm:mt-4 gap-2 [&>*]:w-full sm:[&>*]:w-auto",
         className
       )}
       {...props}

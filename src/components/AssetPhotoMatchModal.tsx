@@ -229,9 +229,9 @@ export function AssetPhotoMatchModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 max-h-[75vh] overflow-y-auto pr-1">
+        <div className="space-y-3.5 py-1">
           {savedInfo ? (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30 p-5 text-center space-y-3">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30 p-4 sm:p-5 text-center space-y-3">
               <CheckCircle2 className="h-10 w-10 text-emerald-600 mx-auto" />
               <div>
                 <p className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
@@ -239,10 +239,10 @@ export function AssetPhotoMatchModal({
                 </p>
                 <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-1">
                   Foto telah ditambahkan ke aset <strong>{savedInfo.assetName}</strong>{" "}
-                  <span className="font-mono">({savedInfo.kodeLengkap})</span>.
+                  <span className="font-mono break-all">({savedInfo.kodeLengkap})</span>.
                 </p>
               </div>
-              <div className="flex items-center justify-center gap-2 pt-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 pt-2">
                 <Button type="button" onClick={resetAll} className="bg-emerald-600 hover:bg-emerald-700 text-white">
                   <Camera className="h-4 w-4 mr-1.5" />
                   Foto Aset Lainnya
@@ -288,35 +288,37 @@ export function AssetPhotoMatchModal({
               ) : (
                 <div className="space-y-4">
                   {/* Photo preview + rotate + retake */}
-                  <div className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-950 flex items-center justify-center max-h-56">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={previewUrl}
-                      alt="Preview Foto Evidence"
-                      className="max-h-56 w-auto object-contain"
-                    />
-                    <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                  <div className="space-y-2">
+                    <div className="rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-950 flex items-center justify-center max-h-48 sm:max-h-56">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={previewUrl}
+                        alt="Preview Foto Evidence"
+                        className="max-h-48 sm:max-h-56 w-auto object-contain"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
                       <Button
                         type="button"
                         size="sm"
-                        variant="secondary"
+                        variant="outline"
                         disabled={isScanning || isSaving}
                         onClick={handleRotateImage}
                         title="Putar foto 90° searah jarum jam dan baca ulang kode aset"
-                        className="h-8 text-xs shadow-md"
+                        className="h-9 text-xs w-full"
                       >
-                        <RotateCw className="h-3.5 w-3.5 mr-1" />
+                        <RotateCw className="h-3.5 w-3.5 mr-1.5" />
                         Putar 90°
                       </Button>
                       <Button
                         type="button"
                         size="sm"
-                        variant="secondary"
+                        variant="outline"
                         disabled={isScanning || isSaving}
                         onClick={resetAll}
-                        className="h-8 text-xs shadow-md"
+                        className="h-9 text-xs w-full"
                       >
-                        <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                        <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
                         Ganti Foto
                       </Button>
                     </div>
@@ -417,12 +419,12 @@ export function AssetPhotoMatchModal({
                                     : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
                                 }`}
                               >
-                                <div className="flex items-start justify-between gap-2">
+                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 sm:gap-2">
                                   <div className="min-w-0">
-                                    <p className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                                    <p className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 break-all">
                                       {asset.kodeLengkap}
                                     </p>
-                                    <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                                    <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 line-clamp-2 sm:truncate">
                                       {asset.namaAset} {asset.merkType ? `— ${asset.merkType}` : ""}
                                     </p>
                                     <p className="text-[11px] text-zinc-500 mt-0.5">
@@ -432,7 +434,7 @@ export function AssetPhotoMatchModal({
                                   </div>
                                   <Badge
                                     variant="outline"
-                                    className={`shrink-0 text-[10px] ${
+                                    className={`self-start shrink-0 text-[10px] ${
                                       score >= 80
                                         ? "bg-emerald-100 text-emerald-800 border-emerald-300"
                                         : "bg-sky-50 text-sky-700 border-sky-200"
