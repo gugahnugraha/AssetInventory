@@ -98,6 +98,7 @@ model Holder {
   nama           String
   nip            String       @unique
   jabatan        String
+  jenisPegawai   String       @default("PNS") // PNS, PPPK, TENAGA_AHLI
   distributionId String
   distribution   Distribution @relation(fields: [distributionId], references: [id])
   managedRooms   Room[]       @relation("RoomPjHolder")

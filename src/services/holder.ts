@@ -41,15 +41,19 @@ export interface CreateHolderInput {
   nama: string;
   nip?: string;
   jabatan: string;
+  jenisPegawai?: string;
   distributionId: string;
 }
 
 export async function createHolder(data: CreateHolderInput) {
   try {
+    const cleanNip = data.nip?.trim();
+    const fallbackNip = `TA-${Date.now().toString(36).toUpperCase()}`;
     return await prisma.holder.create({
       data: {
         ...data,
-        nip: data.nip ?? "",
+        nip: cleanNip || fallbackNip,
+        jenisPegawai: data.jenisPegawai || "PNS",
       },
     });
   } catch (error) {

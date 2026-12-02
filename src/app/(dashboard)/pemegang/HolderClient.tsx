@@ -12,11 +12,14 @@ import {
   Boxes, 
   Loader2, 
   AlertTriangle,
-  FileText
+  FileText,
+  Search,
+  Filter
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { createHolderAction, updateHolderAction, deleteHolderAction } from "@/actions/holder";
@@ -29,8 +32,26 @@ const holderSchema = z.object({
   nama: z.string().min(1, "Nama pemegang wajib diisi"),
   nip: z.string().max(18, "NIP maksimal 18 digit").optional().or(z.literal("")),
   jabatan: z.string().min(1, "Jabatan wajib diisi"),
+  jenisPegawai: z.enum(["PNS", "PPPK", "TENAGA_AHLI"]),
   distributionId: z.string().min(1, "Bidang wajib dipilih"),
 });
+
+const JENIS_PEGAWAI_OPTIONS = [
+  { value: "PNS", label: "PNS" },
+  { value: "PPPK", label: "PPPK" },
+  { value: "TENAGA_AHLI", label: "Tenaga Ahli" },
+] as const;
+
+function getJenisPegawaiBadge(jenis?: string) {
+  switch (jenis) {
+    case "PPPK":
+      return <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-sky-50 text-sky-700 border-sky-200">PPPK</Badge>;
+    case "TENAGA_AHLI":
+      return <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-50 text-amber-800 border-amber-200">Tenaga Ahli</Badge>;
+    default:
+      return <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-emerald-50 text-emerald-700 border-emerald-200">PNS</Badge>;
+  }
+}
 
 type HolderFormValues = z.infer<typeof holderSchema>;
 
@@ -43,6 +64,9 @@ interface HolderClientProps {
 export function HolderClient({ initialHolders, distributions, userRole }: HolderClientProps) {
   const router = useRouter();
   const [holders, setHolders] = React.useState(initialHolders);
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [selectedBidang, setSelectedBidang] = React.useState("ALL");
+  const [selectedJenis, setSelectedJenis] = React.useState("ALL");
   const [error, setError] = React.useState<string | null>(null);
 
   // Modals state
@@ -78,6 +102,7 @@ export function HolderClient({ initialHolders, distributions, userRole }: Holder
       nama: "",
       nip: "",
       jabatan: "",
+      jenisPegawai: "PNS",
       distributionId: "",
     },
   });
@@ -86,12 +111,28 @@ export function HolderClient({ initialHolders, distributions, userRole }: Holder
     setHolders(initialHolders);
   }, [initialHolders]);
 
+  const filteredHolders = React.useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return holders.filter((h) => {
+      const matchBidang = selectedBidang === "ALL" || h.distributionId === selectedBidang;
+      const jenis = h.jenisPegawai || "PNS";
+      const matchJenis = selectedJenis === "ALL" || jenis === selectedJenis;
+      const matchSearch =
+        !q ||
+        String(h.nama || "").toLowerCase().includes(q) ||
+        String(h.nip || "").toLowerCase().includes(q) ||
+        String(h.jabatan || "").toLowerCase().includes(q);
+      return matchBidang && matchJenis && matchSearch;
+    });
+  }, [holders, searchQuery, selectedBidang, selectedJenis]);
+
   const handleOpenEdit = (holder: any) => {
     if (userRole === Role.MANAGER) return;
     setSelectedHolder(holder);
     setValue("nama", holder.nama);
     setValue("nip", holder.nip);
     setValue("jabatan", holder.jabatan);
+    setValue("jenisPegawai", (holder.jenisPegawai as "PNS" | "PPPK" | "TENAGA_AHLI") || "PNS");
     setValue("distributionId", holder.distributionId);
     setIsEditOpen(true);
   };
@@ -213,12 +254,62 @@ export function HolderClient({ initialHolders, distributions, userRole }: Holder
         </div>
       </div>
 
+      {/* Search & Filter Bar */}
+      <Card className="border-zinc-200/80 dark:border-zinc-800/80">
+        <CardContent className="p-3 sm:p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="relative sm:col-span-2">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
+              <Input
+                placeholder="Cari nama, NIP, atau jabatan..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Filter className="h-4 w-4 text-zinc-400 shrink-0" />
+              <select
+                value={selectedJenis}
+                onChange={(e) => setSelectedJenis(e.target.value)}
+                className="w-full h-9 rounded-md border border-input bg-background text-foreground px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+              >
+                <option value="ALL">Semua Jenis Pegawai</option>
+                {JENIS_PEGAWAI_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Filter className="h-4 w-4 text-zinc-400 shrink-0" />
+              <select
+                value={selectedBidang}
+                onChange={(e) => setSelectedBidang(e.target.value)}
+                className="w-full h-9 rounded-md border border-input bg-background text-foreground px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+              >
+                <option value="ALL">Semua Bidang</option>
+                {distributions.map((dist) => (
+                  <option key={dist.id} value={dist.id}>{dist.nama}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="mt-2.5 text-xs text-zinc-500 font-medium">
+            Menampilkan <strong>{filteredHolders.length}</strong> dari <strong>{holders.length}</strong> pegawai
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Table List */}
       <Card className="border-zinc-200/80 overflow-hidden">
         <CardContent className="p-0">
-          {holders.length === 0 ? (
+          {filteredHolders.length === 0 ? (
             <div className="text-center py-12 text-zinc-500 italic">
-              Belum ada pemegang barang terdaftar.
+              {holders.length === 0
+                ? "Belum ada pemegang barang terdaftar."
+                : "Tidak ada pegawai yang sesuai dengan pencarian atau filter."}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -226,6 +317,7 @@ export function HolderClient({ initialHolders, distributions, userRole }: Holder
                 <TableHeader className="bg-zinc-100/80">
                   <TableRow>
                     <TableHead className="font-bold text-zinc-950">NIP & Nama</TableHead>
+                    <TableHead className="font-bold text-zinc-950">Jenis Pegawai</TableHead>
                     <TableHead className="font-bold text-zinc-950">Jabatan</TableHead>
                     <TableHead className="font-bold text-zinc-950">Bidang</TableHead>
                     <TableHead className="font-bold text-zinc-950">Jumlah Aset Dipegang</TableHead>
@@ -233,13 +325,18 @@ export function HolderClient({ initialHolders, distributions, userRole }: Holder
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {holders.map((holder) => (
+                  {filteredHolders.map((holder) => (
                     <TableRow key={holder.id}>
                       <TableCell>
                         <div className="flex flex-col min-w-48">
                           <span className="font-bold text-zinc-950">{holder.nama}</span>
-                          <span className="text-xs text-zinc-800 font-mono font-semibold mt-0.5">NIP. {holder.nip}</span>
+                          <span className="text-xs text-zinc-800 font-mono font-semibold mt-0.5">
+                            {holder.nip && !holder.nip.startsWith("TA-") ? `NIP. ${holder.nip}` : "Non-NIP"}
+                          </span>
                         </div>
+                      </TableCell>
+                      <TableCell>
+                        {getJenisPegawaiBadge(holder.jenisPegawai)}
                       </TableCell>
                       <TableCell>
                         <span className="text-sm text-zinc-900 font-medium">{holder.jabatan}</span>
@@ -320,6 +417,19 @@ export function HolderClient({ initialHolders, distributions, userRole }: Holder
           </div>
 
           <div className="space-y-1.5">
+            <label className="text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">Jenis Pegawai</label>
+            <select
+              {...register("jenisPegawai")}
+              className="w-full h-9 rounded-md border border-input bg-background text-foreground px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              {JENIS_PEGAWAI_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value} className="bg-background text-foreground">{opt.label}</option>
+              ))}
+            </select>
+            {errors.jenisPegawai && <p className="text-xs text-rose-500 mt-1">{errors.jenisPegawai.message}</p>}
+          </div>
+
+          <div className="space-y-1.5">
             <label className="text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">Jabatan</label>
             <Input
               placeholder="Contoh: Kepala Bidang Aset"
@@ -384,6 +494,19 @@ export function HolderClient({ initialHolders, distributions, userRole }: Holder
               {...register("nip")}
             />
             {errors.nip && <p className="text-xs text-rose-500 mt-1">{errors.nip.message}</p>}
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">Jenis Pegawai</label>
+            <select
+              {...register("jenisPegawai")}
+              className="w-full h-9 rounded-md border border-input bg-background text-foreground px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              {JENIS_PEGAWAI_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value} className="bg-background text-foreground">{opt.label}</option>
+              ))}
+            </select>
+            {errors.jenisPegawai && <p className="text-xs text-rose-500 mt-1">{errors.jenisPegawai.message}</p>}
           </div>
 
           <div className="space-y-1.5">

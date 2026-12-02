@@ -32,6 +32,7 @@ export async function createHolderAction(data: CreateHolderInput) {
       nama: data.nama.trim(),
       nip: data.nip?.trim() || "",
       jabatan: data.jabatan.trim(),
+      jenisPegawai: data.jenisPegawai || "PNS",
       distributionId: data.distributionId,
     });
 
@@ -51,6 +52,7 @@ export async function updateHolderAction(id: string, data: Partial<CreateHolderI
     if (data.nama !== undefined) cleanData.nama = data.nama.trim();
     if (data.nip !== undefined) cleanData.nip = data.nip.trim();
     if (data.jabatan !== undefined) cleanData.jabatan = data.jabatan.trim();
+    if (data.jenisPegawai !== undefined) cleanData.jenisPegawai = data.jenisPegawai;
     if (data.distributionId !== undefined) cleanData.distributionId = data.distributionId;
 
     const updatedHolder = await updateHolder(id, cleanData);
